@@ -49,7 +49,7 @@
 
         <!-- Graph View Controls -->
         <div id="controls-graph" class="sub-toolbar">
-          <div class="control-group" title="Limit graph neighborhood hop radius around the focused task">
+          <div class="control-group" title="Limit graph neighborhood hop radius around the selected task (or all in-progress tasks when none is selected)">
             <span class="control-label">Radius:</span>
             <div id="radius-group" class="seg-group">
               <button type="button" class="seg-btn" data-radius="1">1</button>
@@ -116,17 +116,17 @@
         </div>
       </section>
 
-      <!-- Focused Task Detail Inspector -->
-      <aside id="detail-panel" class="detail-panel hidden" aria-label="Focused task details">
+      <!-- Selected Task Detail Inspector -->
+      <aside id="detail-panel" class="detail-panel hidden" aria-label="Selected task details">
         <div class="detail-header">
           <div class="detail-header-left">
-            <span class="detail-section-title">Focused Task</span>
-            <span id="detail-focused-id" class="code-pill" title="Click to copy task ID"></span>
+            <span class="detail-section-title">Selected Task</span>
+            <span id="detail-selected-id" class="code-pill" title="Click to copy task ID"></span>
             <span id="detail-status-badge" class="status-badge"></span>
             <span id="detail-blocked-badge" class="status-badge blocked hidden">BLOCKED</span>
           </div>
           <div class="detail-header-actions">
-            <button id="btn-copy-focused-link" type="button" class="ghost-btn xs" title="Copy clickable Markdown task pill">
+            <button id="btn-copy-selected-link" type="button" class="ghost-btn xs" title="Copy clickable Markdown task pill">
               🔗 Link
             </button>
             <button id="btn-detail-toggle" type="button" class="icon-btn xs" title="Collapse or expand task details">

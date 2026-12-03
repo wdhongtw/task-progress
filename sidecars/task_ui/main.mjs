@@ -2,8 +2,8 @@
  * @fileoverview Task Progress Sidecar Backend (`task_ui`).
  *
  * Serves the Task Progress AuxPane web UI and JSON APIs for inspecting the
- * per-session Task DAG, filtering the graph by hop radius around the focused
- * task, and sorting the task list.
+ * per-session Task DAG, filtering the graph by hop radius around the selected
+ * task or active tasks, and sorting the task list.
  */
 
 import { readFileSync } from 'node:fs';
@@ -46,7 +46,7 @@ app.api(
   async (data) => {
     const conversationId = String(data.conversationId || '').trim();
     const state = await getSessionTaskState(conversationId);
-    const centerTaskId = data.centerTaskId || state.focusedTaskId || '';
+    const centerTaskId = data.centerTaskId || '';
     const radius = data.radius ?? 'all';
     const sortBy = data.sortBy || 'created';
     const order = data.order || 'asc';
@@ -72,7 +72,7 @@ app.api(
   async (data) => {
     const conversationId = String(data.conversationId || '').trim();
     const state = await getSessionTaskState(conversationId);
-    const rootId = data.rootId ?? data.root_id ?? state.focusedTaskId ?? '';
+    const rootId = data.rootId ?? data.root_id ?? '';
     return exportTaskTreeMarkdown(state, rootId, {
       algo: data.algo || 'bfs',
       maxDepth: data.maxDepth ?? data.max_depth,

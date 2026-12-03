@@ -21,9 +21,6 @@
         "task_delete": {
           "eager": true
         },
-        "task_focus": {
-          "eager": true
-        },
         "task_list": {
           "eager": true
         },

@@ -3,10 +3,11 @@
  *
  * Provides:
  * - Interactive SVG DAG Graph View with hop-radius limiting (`1`, `2`, `3`, `All`)
- *   centered on the focused task and pan/zoom.
+ *   centered on the selected task (or all in-progress tasks when none is
+ *   selected) and pan/zoom.
  * - Sortable & filterable List View (`created`, `updated`, `in_degree`,
  *   `out_degree`, `total_degree`, `status`, `topological`, `title`).
- * - Sticky Focused Task Details Inspector with clickable dependency/dependent
+ * - Sticky Selected Task Details Inspector with clickable dependency/dependent
  *   chips, metadata table, and AuxPane file preview integration.
  */
 (() => {
@@ -30,9 +31,7 @@
       blocked: 0,
       completionPercent: 0,
     },
-    focusedTaskId: '',
-    userUnfocused: false,
-    lastServerFocusedStep: -1,
+    selectedTaskId: '',
     activeView: 'graph', // 'graph' | 'list'
     statusFilter: 'all', // 'all' | 'in_progress' | 'pending' | 'completed' | 'blocked' | 'cancelled'
     graphRadius: 'all', // '1' | '2' | '3' | 'all'
@@ -409,21 +408,38 @@
     return 'var(--status-pending)';
   }
 
-  // Client-side radius filter matching lib/task_dag.mjs
+  // Client-side multi-source radius filter matching lib/task_dag.mjs
   function computeRadiusSubgraph() {
     const allTasks = state.tasks || [];
     const allEdges = state.edges || [];
     const byId = new Map(allTasks.map((t) => [t.id, t]));
-    const centerId = state.focusedTaskId;
     const rawRadius = state.graphRadius;
     const parsedRadius =
       rawRadius === 'all' ? null : Number.parseInt(String(rawRadius), 10);
 
-    const hasCenter = Boolean(centerId && byId.has(centerId));
+    let centerMode = 'none';
+    let centerIds = [];
+    if (state.selectedTaskId && byId.has(state.selectedTaskId)) {
+      centerMode = 'selected';
+      centerIds = [state.selectedTaskId];
+    } else {
+      const activeIds = allTasks
+        .filter((t) => t.status === 'in_progress')
+        .map((t) => t.id);
+      if (activeIds.length > 0) {
+        centerMode = 'active';
+        centerIds = activeIds;
+      }
+    }
+
+    const hasCenter = centerIds.length > 0;
     const distances = {};
     if (hasCenter) {
-      distances[centerId] = 0;
-      const queue = [centerId];
+      const queue = [];
+      for (const cId of centerIds) {
+        distances[cId] = 0;
+        queue.push(cId);
+      }
       while (queue.length > 0) {
         const curr = queue.shift();
         const d = distances[curr];
@@ -451,7 +467,8 @@
     if (!isFiltered) {
       return {
         isFiltered: false,
-        centerId: hasCenter ? centerId : '',
+        centerMode,
+        centerIds,
         radius: null,
         totalNodes: allTasks.length,
         visibleNodes: allTasks.length,
@@ -476,7 +493,8 @@
 
     return {
       isFiltered: true,
-      centerId,
+      centerMode,
+      centerIds,
       radius: parsedRadius,
       totalNodes: allTasks.length,
       visibleNodes: nodes.length,
@@ -567,20 +585,18 @@
     return filtered;
   }
 
-  function focusTask(taskId) {
+  function selectTask(taskId) {
     if (!taskId) {
-      unfocusTask();
+      clearSelection();
       return;
     }
-    state.userUnfocused = false;
-    state.focusedTaskId = taskId;
+    state.selectedTaskId = taskId;
     renderAll();
   }
 
-  function unfocusTask() {
-    if (!state.focusedTaskId && state.userUnfocused) return;
-    state.userUnfocused = true;
-    state.focusedTaskId = '';
+  function clearSelection() {
+    if (!state.selectedTaskId) return;
+    state.selectedTaskId = '';
     renderAll();
   }
 
@@ -973,9 +989,14 @@
 
     if (hintEl) {
       if (sub.isFiltered) {
-        hintEl.textContent = `Centered on #${sub.centerId} (≤${sub.radius} hop${
-          sub.radius > 1 ? 's' : ''
-        }) · ${visibleNodes.length}/${sub.totalNodes} tasks`;
+        const hopText = `≤${sub.radius} hop${sub.radius > 1 ? 's' : ''}`;
+        if (sub.centerMode === 'selected') {
+          hintEl.textContent = `Centered on #${sub.centerIds[0]} (${hopText}) · ${visibleNodes.length}/${sub.totalNodes} tasks`;
+        } else {
+          hintEl.textContent = `Active frontier (${sub.centerIds.length} in progress, ${hopText}) · ${visibleNodes.length}/${sub.totalNodes} tasks`;
+        }
+      } else if (state.graphRadius !== 'all' && sub.centerMode === 'none') {
+        hintEl.textContent = `No in-progress tasks · showing ${visibleNodes.length} of ${sub.totalNodes} tasks`;
       } else {
         hintEl.textContent = `Showing ${visibleNodes.length} of ${sub.totalNodes} tasks`;
       }
@@ -996,9 +1017,10 @@
 
     const layout = computeDagLayout(visibleNodes, visibleEdges);
 
-    const layoutKey = `${state.graphRadius}::${state.hideCancelledInGraph}::${
-      sub.isFiltered ? state.focusedTaskId : ''
-    }::${visibleNodes.map((n) => n.id).join(',')}`;
+    const centerKey = sub.isFiltered ? sub.centerIds.join(',') : '';
+    const layoutKey = `${state.graphRadius}::${state.hideCancelledInGraph}::${centerKey}::${visibleNodes
+      .map((n) => n.id)
+      .join(',')}`;
     const shouldAutoFit = !state.hasFittedGraph || state.lastLayoutKey !== layoutKey;
 
     const edgesMarkup = visibleEdges
@@ -1028,7 +1050,7 @@
       .map((n) => {
         const pos = layout.positions.get(n.id);
         if (!pos) return '';
-        const isFocused = n.id === state.focusedTaskId;
+        const isSelected = n.id === state.selectedTaskId;
         const accentColor = statusColorVar(n);
         const truncTitle =
           n.title.length > 23 ? `${n.title.slice(0, 22)}…` : n.title;
@@ -1059,7 +1081,7 @@
 
         return `
         <g class="dag-node-group status-${esc(n.status)} ${
-          isFocused ? 'focused' : ''
+          isSelected ? 'selected' : ''
         }" transform="translate(${pos.x}, ${pos.y})" style="--hover-w:${hoverW}px;--hover-dx:${hoverDx}px" data-task-id="${esc(
           n.id
         )}">
@@ -1149,7 +1171,7 @@
 
     const rowsHtml = list
       .map((t) => {
-        const isFocused = t.id === state.focusedTaskId;
+        const isSelected = t.id === state.selectedTaskId;
         const borderClass = `status-${t.status}`;
         const relTime = formatRelativeTime(t.updatedAt || t.createdAt);
 
@@ -1164,7 +1186,7 @@
 
         return `
         <div class="task-row ${borderClass} ${
-          isFocused ? 'focused' : ''
+          isSelected ? 'selected' : ''
         }" data-task-id="${esc(t.id)}">
           <div class="task-row-top">
             <div class="task-row-title-wrap">
@@ -1205,8 +1227,8 @@
 
   function renderDetailPanel() {
     const panel = $('detail-panel');
-    const task = state.focusedTaskId
-      ? state.tasks.find((t) => t.id === state.focusedTaskId) || null
+    const task = state.selectedTaskId
+      ? state.tasks.find((t) => t.id === state.selectedTaskId) || null
       : null;
 
     if (!task) {
@@ -1218,7 +1240,7 @@
     panel.classList.toggle('collapsed', state.detailCollapsed);
     $('btn-detail-toggle').textContent = state.detailCollapsed ? '▴' : '▾';
 
-    const idEl = $('detail-focused-id');
+    const idEl = $('detail-selected-id');
     idEl.textContent = `#${task.id}`;
     idEl.dataset.copyId = task.id;
 
@@ -1241,7 +1263,7 @@
               return `
               <button type="button" class="dep-chip status-${esc(
                 st
-              )}" data-focus-task="${esc(depId)}" title="${esc(
+              )}" data-select-task="${esc(depId)}" title="${esc(
                 titleText
               )} (#${esc(depId)})">
                 <span class="dep-chip-title">${esc(titleText)}</span>
@@ -1263,7 +1285,7 @@
               return `
               <button type="button" class="dep-chip status-${esc(
                 st
-              )}" data-focus-task="${esc(pId)}" title="${esc(
+              )}" data-select-task="${esc(pId)}" title="${esc(
                 titleText
               )} (#${esc(pId)})">
                 <span class="dep-chip-title">${esc(titleText)}</span>
@@ -1431,6 +1453,7 @@
       const cid = resolveConversationId();
       const data = await apiGet('/api/state', {
         conversationId: cid,
+        centerTaskId: state.selectedTaskId,
         radius: state.graphRadius,
         sortBy: state.sortBy,
         order: state.sortOrder,
@@ -1444,22 +1467,8 @@
 
       const taskExists = (id) => state.tasks.some((t) => t.id === id);
 
-      if (
-        typeof data.focusedStep === 'number' &&
-        data.focusedStep > state.lastServerFocusedStep &&
-        data.focusedTaskId &&
-        taskExists(data.focusedTaskId)
-      ) {
-        state.lastServerFocusedStep = data.focusedStep;
-        state.focusedTaskId = data.focusedTaskId;
-        state.userUnfocused = false;
-      } else if (
-        !state.userUnfocused &&
-        (!state.focusedTaskId || !taskExists(state.focusedTaskId))
-      ) {
-        state.focusedTaskId = data.focusedTaskId || state.tasks[0]?.id || '';
-      } else if (state.focusedTaskId && !taskExists(state.focusedTaskId)) {
-        state.focusedTaskId = '';
+      if (state.selectedTaskId && !taskExists(state.selectedTaskId)) {
+        state.selectedTaskId = '';
       }
 
       let deepLinkedTask = null;
@@ -1469,8 +1478,7 @@
         const matched = state.tasks.find((t) => t.id === targetId);
         if (matched) {
           deepLinkedTask = matched;
-          state.focusedTaskId = matched.id;
-          state.userUnfocused = false;
+          state.selectedTaskId = matched.id;
           state.detailCollapsed = false;
           state.hasFittedGraph = false;
           if (state.statusFilter !== 'all') {
@@ -1501,7 +1509,7 @@
             rowEl?.scrollIntoView({ behavior: 'auto', block: 'center' });
           });
         }
-        showToast(`Focused #${deepLinkedTask.id}`);
+        showToast(`Selected #${deepLinkedTask.id}`);
       }
     } catch (err) {
       console.error('[task_ui] fetchState error:', err);
@@ -1553,22 +1561,22 @@
       return;
     }
 
-    const focusChip = e.target.closest('[data-focus-task]');
-    if (focusChip) {
+    const selectChip = e.target.closest('[data-select-task]');
+    if (selectChip) {
       e.stopPropagation();
-      focusTask(focusChip.dataset.focusTask);
+      selectTask(selectChip.dataset.selectTask);
       return;
     }
 
     const dagNode = e.target.closest('.dag-node-group');
     if (dagNode && dagNode.dataset.taskId) {
-      focusTask(dagNode.dataset.taskId);
+      selectTask(dagNode.dataset.taskId);
       return;
     }
 
     const taskRow = e.target.closest('.task-row');
     if (taskRow && taskRow.dataset.taskId) {
-      focusTask(taskRow.dataset.taskId);
+      selectTask(taskRow.dataset.taskId);
       return;
     }
 
@@ -1577,7 +1585,7 @@
         hasDraggedCanvas = false;
         return;
       }
-      unfocusTask();
+      clearSelection();
     }
   });
 
@@ -1621,9 +1629,9 @@
     renderListView();
   });
 
-  $('btn-copy-focused-link')?.addEventListener('click', () => {
-    const task = state.focusedTaskId
-      ? state.tasks.find((t) => t.id === state.focusedTaskId)
+  $('btn-copy-selected-link')?.addEventListener('click', () => {
+    const task = state.selectedTaskId
+      ? state.tasks.find((t) => t.id === state.selectedTaskId)
       : null;
     if (!task) return;
     copyTaskPillToClipboard(task);

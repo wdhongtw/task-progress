@@ -2,7 +2,7 @@
  * @fileoverview Stdio MCP Server for `task-progress`.
  *
  * Exposes `task_*` tools so the agent can register, update, complete, delete,
- * focus, list, and export task dependency trees for the active chat session.
+ * list, and export task dependency trees for the active chat session.
  *
  * Session task state is persisted in `${PLUGIN_DATA}/sessions/<conversationId>.json`.
  */
@@ -23,7 +23,7 @@ const TOOLS = [
   {
     name: 'task_register',
     description:
-      'Register a new task (or update an existing task by ID) in the current chat session Task Progress graph, and focus it by default. If task A has subtask dependencies B and C (`depends_on: ["B", "C"]`), register B and C first (or set `create_missing_dependencies: true`) so A > B and A > C form a valid acyclic dependency graph.',
+      'Register a new task (or update an existing task by ID) in the current chat session Task Progress graph. If task A has subtask dependencies B and C (`depends_on: ["B", "C"]`), register B and C first (or set `create_missing_dependencies: true`) so A > B and A > C form a valid acyclic dependency graph.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -59,11 +59,6 @@ const TOOLS = [
           description:
             'Optional string-to-string key-value metadata mapping (e.g. {"priority": "high", "file": "/abs/path.js", "tag": "backend"}).',
         },
-        focus: {
-          type: 'boolean',
-          description:
-            'Whether to make this task the currently focused task in the Task Progress UI (defaults to true).',
-        },
         create_missing_dependencies: {
           type: 'boolean',
           description:
@@ -84,7 +79,7 @@ const TOOLS = [
   {
     name: 'task_update',
     description:
-      'Update an existing task in the current chat session Task Progress graph (title, description, status, `depends_on` / `add_depends_on` / `remove_depends_on`, metadata, or focus). Rejects cyclic dependencies and rejects setting status to "completed" if any subtask in `depends_on` is incomplete (unless `force: true`).',
+      'Update an existing task in the current chat session Task Progress graph (title, description, status, `depends_on` / `add_depends_on` / `remove_depends_on`, or metadata). Rejects cyclic dependencies and rejects setting status to "completed" if any subtask in `depends_on` is incomplete (unless `force: true`).',
     inputSchema: {
       type: 'object',
       properties: {
@@ -134,11 +129,6 @@ const TOOLS = [
           description:
             'If true, replaces the entire metadata object with `metadata` instead of merging.',
         },
-        focus: {
-          type: 'boolean',
-          description:
-            'If true, focuses this task in the Task Progress AuxPane UI.',
-        },
         create_missing_dependencies: {
           type: 'boolean',
           description:
@@ -178,11 +168,6 @@ const TOOLS = [
           description:
             'Optional string-to-string metadata entries to merge upon completion.',
         },
-        focus: {
-          type: 'boolean',
-          description:
-            'If true, focuses this completed task in the Task Progress UI.',
-        },
         force: {
           type: 'boolean',
           description:
@@ -205,24 +190,6 @@ const TOOLS = [
         id: {
           type: 'string',
           description: 'ID of the task to delete.',
-        },
-      },
-      required: ['id'],
-    },
-    _meta: {
-      'antigravity/alwaysLoad': true,
-    },
-  },
-  {
-    name: 'task_focus',
-    description:
-      'Set the active focused task in the Task Progress AuxPane UI (centering the Graph View radius around it and opening its details in the inspector).',
-    inputSchema: {
-      type: 'object',
-      properties: {
-        id: {
-          type: 'string',
-          description: 'ID of the task to focus.',
         },
       },
       required: ['id'],
@@ -285,7 +252,7 @@ const TOOLS = [
         root_id: {
           type: 'string',
           description:
-            'Root task ID to start the spanning tree from. Defaults to the currently focused task, or pass "all" to export from all top-level root tasks (`inDegree === 0`).',
+            'Root task ID to start the spanning tree from. Defaults to exporting from all top-level root tasks (`inDegree === 0`) when omitted or set to "all".',
         },
         algo: {
           type: 'string',
@@ -351,7 +318,7 @@ export async function handleToolCall(params, options = {}) {
   ).trim();
 
   const match =
-    /(?:^|_)(task_(?:register|update|complete|delete|focus|list|export_tree))$/.exec(
+    /(?:^|_)(task_(?:register|update|complete|delete|list|export_tree))$/.exec(
       rawToolName
     );
   const toolName = match ? match[1] : rawToolName;
@@ -360,8 +327,7 @@ export async function handleToolCall(params, options = {}) {
     toolName === 'task_register' ||
     toolName === 'task_update' ||
     toolName === 'task_complete' ||
-    toolName === 'task_delete' ||
-    toolName === 'task_focus'
+    toolName === 'task_delete'
   ) {
     const taskId = normalizeTaskId(args.id ?? args.task_id ?? args.taskId ?? '');
     const pendingAction = {
@@ -395,7 +361,6 @@ export async function handleToolCall(params, options = {}) {
       ok: true,
       action: toolName,
       conversationId,
-      focusedTaskId: state.focusedTaskId,
       summary: state.summary,
       task: updatedTask,
       deletedTaskId: state.deletedTaskId || undefined,
@@ -426,7 +391,6 @@ export async function handleToolCall(params, options = {}) {
     const payload = {
       ok: true,
       conversationId,
-      focusedTaskId: state.focusedTaskId,
       sortBy,
       order,
       statusFilter,

@@ -42,31 +42,29 @@ Markdown nested lists.
   a meaningful milestone.
 - **Attach reference URLs in `metadata`**: Store relevant `http(s)://` URLs
   (such as pull requests, CI builds, issues, or design docs) in `metadata`
-  (`str -> str` mapping) so the Focused Task inspector renders them as clickable
-  links.
-- **Keep focus on the active task**: When registering multiple tasks in a batch
-  or transitioning between tasks, pass `focus: false` on queued tasks and focus
-  the currently active (`in_progress`) task (via `focus: true` or `task_focus`)
-  so the Focused Task inspector and Graph View hop radius track live execution.
+  (`str -> str` mapping) so the Selected Task inspector renders them as
+  clickable links.
 
 ## Lifecycle & Execution Workflows
 
 - **Batch bootstrapping**: Register leaf subtasks first (or pass
-  `create_missing_dependencies: true`), setting `status: "in_progress"` and
-  `focus: true` on the initial active leaf task while passing `focus: false` on
-  queued parent and sibling tasks.
+  `create_missing_dependencies: true`), setting `status: "in_progress"` on the
+  initial active leaf task(s) and `status: "pending"` on queued parent and
+  sibling tasks.
 - **Transitioning between tasks**: When a subtask finishes, call `task_complete`
   (recording verification outcomes in `note`) and update the next unblocked task
-  to `status: "in_progress"` with `focus: true`.
+  to `status: "in_progress"`.
 - **Rework on verification failure**: If a downstream verification gate uncovers
   an issue in an upstream deliverable, reopen the upstream task via
-  `task_update` (`status: "in_progress", focus: true`) and keep the verification
-  gate `pending` (which automatically marks it `isBlocked: true` until the
-  upstream task is re-completed).
+  `task_update` (`status: "in_progress"`) and keep the verification gate
+  `pending` (which automatically marks it `isBlocked: true` until the upstream
+  task is re-completed).
 - **Updating & pruning metadata**: `task_update` merges incoming `metadata`
   (`str -> str`) keys by default; set a key to `""` or `null` to delete that
   key, or pass `replace_metadata: true` to replace the entire metadata map.
 - **Exporting spanning-tree Markdown (`task_export_tree`)**:
+  - Omit `root_id` (or pass `"all"`) to export from all top-level root tasks
+    (`inDegree === 0`), or pass a specific `root_id` to export its subtree.
   - Use `algo: "bfs"` (default) when shared diamond subtasks should appear at
     the shallowest level closest to the root.
   - Use `algo: "dfs"` when each top-level branch should be expanded deeply
@@ -82,8 +80,8 @@ Markdown nested lists.
   [`#<task-id>` · <title>](sidecar://task-progress/task_ui/?task=<task-id>&auto_open=false)
   ```
 
-  Clicking the pill opens the Task Progress AuxPane and focuses `<task-id>` in
-  the Graph/List view and Focused Task inspector.
+  Clicking the pill opens the Task Progress AuxPane and selects `<task-id>` in
+  the Graph/List view and Selected Task inspector.
 
 - **Opening the overall Task Progress panel**:
 

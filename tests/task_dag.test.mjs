@@ -1,7 +1,13 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import {
   applyTaskAction,
   buildEnrichedDagState,
@@ -16,6 +22,7 @@ import {
   getSessionTaskState,
   normalizeTaskIdList,
   normalizeTaskStatus,
+  resolveSessionTaskFile,
   sortTasks,
 } from '../lib/task_dag.mjs';
 import { handleToolCall } from '../mcp/task_mcp.mjs';
@@ -312,9 +319,9 @@ test('degrees, blocked state, and list sorting work across created, in_degree, o
   assert.equal(byTopo[byTopo.length - 1], 'D');
 });
 
-test('filterGraphByRadius limits subgraph to k hops around focused task', () => {
+test('filterGraphByRadius supports single center, multi-source centers, active frontier, and empty active fallback', () => {
   const fold = createEmptyFoldState();
-  // Chain: A > B > C > D > E
+  // Branch 1: A > B > C > D > E
   for (const id of ['E', 'D', 'C', 'B', 'A']) {
     const nextMap = { A: ['B'], B: ['C'], C: ['D'], D: ['E'], E: [] };
     applyTaskAction(
@@ -326,11 +333,32 @@ test('filterGraphByRadius limits subgraph to k hops around focused task', () => 
       1
     );
   }
-  const state = buildEnrichedDagState(fold);
+  // Disjoint Branch 2: X > Y > Z
+  for (const id of ['Z', 'Y', 'X']) {
+    const nextMap = { X: ['Y'], Y: ['Z'], Z: [] };
+    applyTaskAction(
+      fold,
+      {
+        toolName: 'task_register',
+        args: { id, title: `Task ${id}`, depends_on: nextMap[id] },
+      },
+      2
+    );
+  }
 
-  // Center on C with radius 1 -> should include B (dependent), C (center), D (subtask)
-  const r1 = filterGraphByRadius(state, { centerTaskId: 'C', radius: 1 });
+  // No in_progress tasks yet -> radius filter without explicit center falls back to full graph
+  const idleState = buildEnrichedDagState(fold);
+  const noActive = filterGraphByRadius(idleState, { radius: 1 });
+  assert.equal(noActive.isFiltered, false);
+  assert.equal(noActive.centerMode, 'none');
+  assert.deepEqual(noActive.centerTaskIds, []);
+  assert.equal(noActive.nodes.length, 8);
+
+  // Explicit single center on C with radius 1 -> B (dependent), C (center), D (subtask)
+  const r1 = filterGraphByRadius(idleState, { centerTaskId: 'C', radius: 1 });
   assert.equal(r1.isFiltered, true);
+  assert.equal(r1.centerMode, 'explicit');
+  assert.deepEqual(r1.centerTaskIds, ['C']);
   assert.deepEqual(
     r1.nodes.map((n) => n.id).sort(),
     ['B', 'C', 'D']
@@ -339,12 +367,54 @@ test('filterGraphByRadius limits subgraph to k hops around focused task', () => 
   assert.equal(r1.distances.C, 0);
   assert.equal(r1.distances.B, 1);
   assert.equal(r1.distances.D, 1);
-  assert.equal(r1.hiddenNodes, 2);
+  assert.equal(r1.hiddenNodes, 5);
 
-  // Radius 'all' returns all 5 nodes
-  const rAll = filterGraphByRadius(state, { centerTaskId: 'C', radius: 'all' });
+  // Explicit multi-source centers on ['E', 'Z'] with radius 1 -> D, E, Y, Z
+  const multiExplicit = filterGraphByRadius(idleState, {
+    centerTaskIds: ['E', 'Z'],
+    radius: 1,
+  });
+  assert.equal(multiExplicit.isFiltered, true);
+  assert.equal(multiExplicit.centerMode, 'explicit');
+  assert.deepEqual(multiExplicit.centerTaskIds, ['E', 'Z']);
+  assert.deepEqual(
+    multiExplicit.nodes.map((n) => n.id).sort(),
+    ['D', 'E', 'Y', 'Z']
+  );
+  assert.equal(multiExplicit.distances.E, 0);
+  assert.equal(multiExplicit.distances.Z, 0);
+  assert.equal(multiExplicit.distances.D, 1);
+  assert.equal(multiExplicit.distances.Y, 1);
+
+  // Mark E and Y as in_progress -> implicit active frontier (no explicit center) with radius 1
+  applyTaskAction(
+    fold,
+    { toolName: 'task_update', args: { id: 'E', status: 'in_progress' } },
+    3
+  );
+  applyTaskAction(
+    fold,
+    { toolName: 'task_update', args: { id: 'Y', status: 'in_progress' } },
+    4
+  );
+  const activeState = buildEnrichedDagState(fold);
+  const activeFrontier = filterGraphByRadius(activeState, { radius: 1 });
+  assert.equal(activeFrontier.isFiltered, true);
+  assert.equal(activeFrontier.centerMode, 'active');
+  assert.deepEqual(activeFrontier.centerTaskIds.sort(), ['E', 'Y']);
+  assert.deepEqual(
+    activeFrontier.nodes.map((n) => n.id).sort(),
+    ['D', 'E', 'X', 'Y', 'Z']
+  );
+  assert.equal(activeFrontier.hiddenNodes, 3);
+
+  // Radius 'all' returns all 8 nodes
+  const rAll = filterGraphByRadius(activeState, {
+    centerTaskId: 'C',
+    radius: 'all',
+  });
   assert.equal(rAll.isFiltered, false);
-  assert.equal(rAll.nodes.length, 5);
+  assert.equal(rAll.nodes.length, 8);
 });
 
 test('spanning tree export formats A > B > D and A > C and handles diamond DAGs in BFS vs DFS', () => {
@@ -680,6 +750,142 @@ test('buildTaskSidecarLink and buildEnrichedDagState populate canonical sidecarU
   assert.equal(state.tasks.length, 1);
   assert.equal(state.tasks[0].sidecarUri, link.sidecarUri);
   assert.equal(state.tasks[0].markdownPill, link.markdownPill);
+  assert.equal('focusedTaskId' in state, false);
+  assert.equal('isFocused' in state.tasks[0], false);
+});
+
+test('task_export_tree defaults to all top-level roots and task_focus is removed from MCP', async () => {
+  const pluginDataDir = mkdtempSync(join(tmpdir(), 'task-progress-export-'));
+  try {
+    const convId = 'conv-export-roots';
+    const meta = { 'antigravity.google/conversation_id': convId };
+
+    await handleToolCall(
+      {
+        name: 'task_register',
+        arguments: { id: 'leaf-1', title: 'Leaf 1' },
+        _meta: meta,
+      },
+      { pluginDataDir }
+    );
+    const regRootA = await handleToolCall(
+      {
+        name: 'task_register',
+        arguments: { id: 'root-a', title: 'Root A', depends_on: ['leaf-1'] },
+        _meta: meta,
+      },
+      { pluginDataDir }
+    );
+    assert.equal(regRootA.isError, false);
+    assert.equal('focusedTaskId' in JSON.parse(regRootA.content[0].text), false);
+
+    await handleToolCall(
+      {
+        name: 'task_register',
+        arguments: { id: 'root-b', title: 'Root B' },
+        _meta: meta,
+      },
+      { pluginDataDir }
+    );
+
+    const exportRes = await handleToolCall(
+      {
+        name: 'task_export_tree',
+        arguments: {},
+        _meta: meta,
+      },
+      { pluginDataDir }
+    );
+    assert.equal(exportRes.isError, false);
+    const parsedExport = JSON.parse(exportRes.content[0].text);
+    assert.deepEqual(parsedExport.rootIds, ['root-a', 'root-b']);
+    assert.match(parsedExport.markdown, /\*\*Root A\*\*/);
+    assert.match(parsedExport.markdown, /\*\*Leaf 1\*\*/);
+    assert.match(parsedExport.markdown, /\*\*Root B\*\*/);
+
+    const listRes = await handleToolCall(
+      {
+        name: 'task_list',
+        arguments: {},
+        _meta: meta,
+      },
+      { pluginDataDir }
+    );
+    assert.equal(listRes.isError, false);
+    assert.equal('focusedTaskId' in JSON.parse(listRes.content[0].text), false);
+
+    const focusRes = await handleToolCall(
+      {
+        name: 'task_focus',
+        arguments: { id: 'root-a' },
+        _meta: meta,
+      },
+      { pluginDataDir }
+    );
+    assert.equal(focusRes.isError, true);
+    assert.match(focusRes.content[0].text, /Unknown tool/);
+  } finally {
+    rmSync(pluginDataDir, { recursive: true, force: true });
+  }
+});
+
+test('readSessionFoldState ignores legacy focusedTaskId/focusedStep fields cleanly', async () => {
+  const pluginDataDir = mkdtempSync(join(tmpdir(), 'task-progress-legacy-'));
+  try {
+    const convId = 'conv-legacy-focus';
+    const sessionFile = resolveSessionTaskFile(convId, { pluginDataDir });
+    mkdirSync(dirname(sessionFile), { recursive: true });
+    writeFileSync(
+      sessionFile,
+      JSON.stringify(
+        {
+          conversationId: convId,
+          focusedTaskId: 'legacy-1',
+          focusedStep: 4,
+          nextCreatedOrder: 1,
+          nextStepIndex: 5,
+          tasks: [
+            {
+              id: 'legacy-1',
+              title: 'Legacy Task',
+              description: '',
+              status: 'in_progress',
+              dependsOn: [],
+              metadata: {},
+              createdOrder: 0,
+              createdStep: 1,
+              updatedStep: 2,
+            },
+          ],
+        },
+        null,
+        2
+      ),
+      'utf-8'
+    );
+
+    const state = await getSessionTaskState(convId, null, { pluginDataDir });
+    assert.equal(state.tasks.length, 1);
+    assert.equal(state.tasks[0].id, 'legacy-1');
+    assert.equal('focusedTaskId' in state, false);
+
+    // Subsequent write drops legacy focus fields from disk
+    const updated = await getSessionTaskState(
+      convId,
+      {
+        toolName: 'task_update',
+        args: { id: 'legacy-1', title: 'Updated Legacy Task' },
+      },
+      { pluginDataDir }
+    );
+    assert.equal(updated.actionOk, true);
+    const persisted = JSON.parse(readFileSync(sessionFile, 'utf-8'));
+    assert.equal('focusedTaskId' in persisted, false);
+    assert.equal('focusedStep' in persisted, false);
+    assert.equal(persisted.tasks[0].title, 'Updated Legacy Task');
+  } finally {
+    rmSync(pluginDataDir, { recursive: true, force: true });
+  }
 });
 
 let failed = 0;

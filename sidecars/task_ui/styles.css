@@ -455,7 +455,7 @@ body {
   transform: translateX(var(--hover-dx, 0px));
 }
 
-.dag-node-group.focused .dag-node-rect {
+.dag-node-group.selected .dag-node-rect {
   stroke: var(--pri);
   stroke-width: 2.2px;
   filter: drop-shadow(0 0 8px color-mix(in srgb, var(--pri) 35%, transparent));
@@ -514,7 +514,7 @@ body {
   border-color: var(--pri);
 }
 
-.task-row.focused {
+.task-row.selected {
   border-color: var(--pri);
   box-shadow: 0 0 0 1px var(--pri);
   background: color-mix(in srgb, var(--pri) 6%, var(--card-bg));
@@ -662,7 +662,7 @@ body {
   border-color: var(--pri);
 }
 
-/* Focused Task Details Inspector */
+/* Selected Task Details Inspector */
 .detail-panel {
   flex-shrink: 0;
   max-height: 46%;
