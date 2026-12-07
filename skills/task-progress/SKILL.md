@@ -3,8 +3,8 @@ name: task-progress
 description: >-
   Manage, visualize, and export per-session task dependency graphs using the
   task_* MCP tools and the Task Progress AuxPane UI. Use when tracking
-  multi-step plans, expressing subtask dependencies (A > B > D), inspecting
-  blocked tasks, or exporting task trees to Markdown nested lists.
+  multi-step plans, expressing subtask dependencies, inspecting blocked tasks,
+  or exporting task trees to Markdown nested lists.
 ---
 
 # Task Progress (`task-progress`)
