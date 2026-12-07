@@ -13,6 +13,8 @@
 (() => {
   const POLL_INTERVAL_MS = 3000;
   const $ = (id) => document.getElementById(id);
+  const iconSvg = (name, size = 12, className = '') =>
+    window.TPIcons?.svg(name, { size, className }) || '';
 
   const urlParams = new URLSearchParams(window.location.search);
   const sidecarToken = urlParams.get('token') || '';
@@ -691,8 +693,7 @@
 
     const filterMenu = $('status-filter-menu');
     if (filterMenu) {
-      const checkSvg =
-        '<svg class="filter-option-check" viewBox="0 0 12 12" width="10" height="10" aria-hidden="true"><path d="M2.5 6.2L4.9 8.6L9.5 3.6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+      const checkSvg = iconSvg('check', 11, 'filter-option-check');
       const menuHtml = filterOptions
         .map((opt, idx) => {
           const isSelected = opt.key === activeOpt.key;
@@ -1238,9 +1239,12 @@
               <span class="status-badge ${esc(t.status)}">${esc(
           statusDisplayLabel(t.status)
         )}</span>
-              <button type="button" class="ghost-btn xs" data-copy-task-link="${esc(
+              <button type="button" class="ghost-btn xs icon-only" data-copy-task-link="${esc(
                 t.id
-              )}" title="Copy clickable Markdown task pill">🔗 Link</button>
+              )}" title="Copy clickable Markdown task pill" aria-label="Copy clickable Markdown task pill">${iconSvg(
+          'link',
+          12
+        )}</button>
             </div>
           </div>
           <div class="task-row-meta">
@@ -1274,7 +1278,19 @@
 
     panel.classList.remove('hidden');
     panel.classList.toggle('collapsed', state.detailCollapsed);
-    $('btn-detail-toggle').textContent = state.detailCollapsed ? '▴' : '▾';
+    const toggleBtn = $('btn-detail-toggle');
+    if (toggleBtn) {
+      const toggleLabel = state.detailCollapsed
+        ? 'Expand task details'
+        : 'Collapse task details';
+      setHtmlIfChanged(
+        toggleBtn,
+        iconSvg(state.detailCollapsed ? 'chevron-up' : 'chevron-down', 12)
+      );
+      toggleBtn.title = toggleLabel;
+      toggleBtn.setAttribute('aria-label', toggleLabel);
+      toggleBtn.setAttribute('aria-expanded', String(!state.detailCollapsed));
+    }
 
     const idEl = $('detail-selected-id');
     idEl.textContent = `#${task.id}`;
@@ -1712,8 +1728,19 @@
 
   $('btn-sort-order')?.addEventListener('click', () => {
     state.sortOrder = state.sortOrder === 'asc' ? 'desc' : 'asc';
-    $('btn-sort-order').textContent =
-      state.sortOrder === 'asc' ? '↑ Asc' : '↓ Desc';
+    const sortBtn = $('btn-sort-order');
+    if (sortBtn) {
+      const label =
+        state.sortOrder === 'asc'
+          ? 'Sort: Ascending (click to toggle)'
+          : 'Sort: Descending (click to toggle)';
+      setHtmlIfChanged(
+        sortBtn,
+        iconSvg(state.sortOrder === 'asc' ? 'arrow-up' : 'arrow-down', 12)
+      );
+      sortBtn.title = label;
+      sortBtn.setAttribute('aria-label', label);
+    }
     renderListView();
   });
 
@@ -1801,6 +1828,7 @@
     await fetchState();
   }
 
+  window.TPIcons?.hydrateIcons(document);
   consumeUrlDeepLinkParams();
   refreshIfActive();
 

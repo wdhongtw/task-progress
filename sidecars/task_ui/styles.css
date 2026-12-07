@@ -57,6 +57,19 @@ body {
   display: none !important;
 }
 
+.tp-icon {
+  display: inline-block;
+  vertical-align: middle;
+  flex-shrink: 0;
+}
+
+[data-icon] {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
 .app {
   display: flex;
   flex-direction: column;
@@ -287,8 +300,11 @@ body {
 }
 
 .filter-chevron {
-  width: 10px;
-  height: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 11px;
+  height: 11px;
   flex-shrink: 0;
   color: var(--muted-fg);
   transition: transform 0.15s ease, color 0.15s ease;
@@ -378,8 +394,8 @@ body {
 }
 
 .filter-option-check {
-  width: 10px;
-  height: 10px;
+  width: 11px;
+  height: 11px;
   flex-shrink: 0;
   color: var(--pri);
   opacity: 0;
@@ -475,10 +491,17 @@ body {
 
 .ghost-btn,
 .primary-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
   padding: 4px 9px;
   border-radius: 5px;
   font-size: 11.5px;
   font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  flex-shrink: 0;
   cursor: pointer;
   border: 1px solid var(--bdr);
   transition: all 0.15s ease;
@@ -505,8 +528,15 @@ body {
 
 .ghost-btn.xs,
 .primary-btn.xs {
-  padding: 2px 7px;
+  height: 22px;
+  padding: 0 7px;
   font-size: 11px;
+}
+
+.ghost-btn.xs.icon-only,
+.primary-btn.xs.icon-only {
+  width: 22px;
+  padding: 0;
 }
 
 .chk-inline {
