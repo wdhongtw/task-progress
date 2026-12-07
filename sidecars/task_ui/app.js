@@ -34,6 +34,7 @@
     selectedTaskId: '',
     activeView: 'graph', // 'graph' | 'list'
     statusFilter: 'all', // 'all' | 'in_progress' | 'pending' | 'completed' | 'blocked' | 'cancelled'
+    filterMenuOpen: false,
     graphRadius: 'all', // '1' | '2' | '3' | 'all'
     hideCancelledInGraph: false,
     zoom: 1,
@@ -600,6 +601,17 @@
     renderAll();
   }
 
+  function setFilterMenuOpen(open) {
+    const nextOpen = Boolean(open);
+    state.filterMenuOpen = nextOpen;
+    const wrap = $('status-filter-wrap');
+    const trigger = $('btn-status-filter');
+    const menu = $('status-filter-menu');
+    if (wrap) wrap.classList.toggle('open', nextOpen);
+    if (trigger) trigger.setAttribute('aria-expanded', String(nextOpen));
+    if (menu) menu.classList.toggle('hidden', !nextOpen);
+  }
+
   function renderHeaderAndChips() {
     const s = state.summary;
     const totalActive = Math.max(0, s.total - s.cancelled);
@@ -621,61 +633,85 @@
     $('progress-label').textContent = `${s.completed} / ${totalActive} done (${compPct}%)`;
 
     const filterOptions = [
-      { key: 'all', label: `All (${s.total})`, color: '' },
+      { key: 'all', label: 'All', count: s.total, color: '' },
       {
         key: 'pending',
-        label: `Pending (${s.pending})`,
+        label: 'Pending',
+        count: s.pending,
         color: 'var(--status-pending)',
       },
       {
         key: 'in_progress',
-        label: `In Progress (${s.inProgress})`,
+        label: 'In Progress',
+        count: s.inProgress,
         color: 'var(--status-in-progress)',
       },
       {
         key: 'blocked',
-        label: `Blocked (${s.blocked})`,
+        label: 'Blocked',
+        count: s.blocked,
         color: 'var(--status-blocked)',
       },
       {
         key: 'completed',
-        label: `Completed (${s.completed})`,
+        label: 'Completed',
+        count: s.completed,
         color: 'var(--status-completed)',
       },
       {
         key: 'cancelled',
-        label: `Cancelled (${s.cancelled})`,
+        label: 'Cancelled',
+        count: s.cancelled,
         color: 'var(--status-cancelled)',
       },
     ];
 
-    const filterSelect = $('select-status-filter');
-    if (filterSelect) {
-      const optionsHtml = filterOptions
-        .map(
-          (opt) =>
-            `<option value="${esc(opt.key)}">${esc(opt.label)}</option>`
-        )
-        .join('');
-      setHtmlIfChanged(filterSelect, optionsHtml);
-      filterSelect.value = state.statusFilter || 'all';
-    }
-
     const activeOpt =
       filterOptions.find((o) => o.key === state.statusFilter) ||
       filterOptions[0];
-    const filterWrap = $('status-filter-wrap');
-    if (filterWrap) {
-      filterWrap.classList.toggle('active', activeOpt.key !== 'all');
+
+    const filterTrigger = $('btn-status-filter');
+    if (filterTrigger) {
+      filterTrigger.classList.toggle('active', activeOpt.key !== 'all');
     }
     const filterDot = $('status-filter-dot');
     if (filterDot) {
-      if (activeOpt.color) {
-        filterDot.style.background = activeOpt.color;
-        filterDot.classList.remove('hidden');
-      } else {
-        filterDot.classList.add('hidden');
-      }
+      filterDot.classList.toggle('neutral', !activeOpt.color);
+      filterDot.style.background = activeOpt.color || '';
+    }
+    const filterText = $('status-filter-text');
+    if (filterText) {
+      filterText.textContent = activeOpt.label;
+    }
+    const filterCount = $('status-filter-count');
+    if (filterCount) {
+      filterCount.textContent = String(activeOpt.count);
+      filterCount.classList.toggle('zero', activeOpt.count === 0);
+    }
+
+    const filterMenu = $('status-filter-menu');
+    if (filterMenu) {
+      const checkSvg =
+        '<svg class="filter-option-check" viewBox="0 0 12 12" width="10" height="10" aria-hidden="true"><path d="M2.5 6.2L4.9 8.6L9.5 3.6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+      const menuHtml = filterOptions
+        .map((opt, idx) => {
+          const isSelected = opt.key === activeOpt.key;
+          const dotMarkup = opt.color
+            ? `<span class="chip-dot" style="background:${opt.color}" aria-hidden="true"></span>`
+            : `<span class="chip-dot neutral" aria-hidden="true"></span>`;
+          const countClass = opt.count === 0 ? 'filter-count zero' : 'filter-count';
+          const divider =
+            idx === 0
+              ? '<div class="filter-menu-divider" role="separator"></div>'
+              : '';
+          return `<button type="button" role="option" aria-selected="${isSelected}" class="filter-option${
+            isSelected ? ' selected' : ''
+          }" data-filter-value="${esc(opt.key)}">${dotMarkup}<span class="filter-option-label">${esc(
+            opt.label
+          )}</span><span class="${countClass}">${opt.count}</span>${checkSvg}</button>${divider}`;
+        })
+        .join('');
+      setHtmlIfChanged(filterMenu, menuHtml);
     }
   }
 
@@ -1518,6 +1554,28 @@
 
   // Event bindings
   document.addEventListener('click', (e) => {
+    const filterTrigger = e.target.closest('#btn-status-filter');
+    if (filterTrigger) {
+      e.stopPropagation();
+      setFilterMenuOpen(!state.filterMenuOpen);
+      return;
+    }
+
+    const filterOption = e.target.closest('[data-filter-value]');
+    if (filterOption) {
+      e.stopPropagation();
+      state.statusFilter = filterOption.dataset.filterValue || 'all';
+      setFilterMenuOpen(false);
+      renderAll();
+      $('btn-status-filter')?.focus();
+      return;
+    }
+
+    if (state.filterMenuOpen && !e.target.closest('#status-filter-wrap')) {
+      setFilterMenuOpen(false);
+      return;
+    }
+
     const viewTab = e.target.closest('.view-tab');
     if (viewTab) {
       state.activeView = viewTab.dataset.view || 'graph';
@@ -1607,9 +1665,39 @@
     renderGraphView();
   });
 
-  $('select-status-filter')?.addEventListener('change', (e) => {
-    state.statusFilter = e.target.value || 'all';
-    renderAll();
+  $('status-filter-wrap')?.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && state.filterMenuOpen) {
+      e.preventDefault();
+      setFilterMenuOpen(false);
+      $('btn-status-filter')?.focus();
+      return;
+    }
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      if (!state.filterMenuOpen) {
+        setFilterMenuOpen(true);
+      }
+      const options = [...document.querySelectorAll('#status-filter-menu .filter-option')];
+      if (options.length === 0) return;
+      const curIdx = options.indexOf(document.activeElement);
+      let nextIdx = 0;
+      if (curIdx === -1) {
+        const selIdx = options.findIndex((o) => o.classList.contains('selected'));
+        nextIdx = selIdx >= 0 ? selIdx : 0;
+      } else {
+        nextIdx =
+          (curIdx + (e.key === 'ArrowDown' ? 1 : -1) + options.length) %
+          options.length;
+      }
+      options[nextIdx]?.focus();
+    }
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && state.filterMenuOpen) {
+      setFilterMenuOpen(false);
+      $('btn-status-filter')?.focus();
+    }
   });
 
   $('list-search')?.addEventListener('input', (e) => {

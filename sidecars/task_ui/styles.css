@@ -66,6 +66,8 @@ body {
 
 /* Header */
 .header {
+  position: relative;
+  z-index: 20;
   flex-shrink: 0;
   background: var(--card-bg);
   border-bottom: 1px solid var(--bdr);
@@ -149,10 +151,17 @@ body {
 }
 
 .chip-dot {
-  width: 6.5px;
-  height: 6.5px;
+  width: 7px;
+  height: 7px;
   border-radius: 50%;
   flex-shrink: 0;
+  border: 1.5px solid transparent;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.chip-dot.neutral {
+  background: transparent;
+  border-color: color-mix(in srgb, var(--muted-fg) 62%, transparent);
 }
 
 /* View Toolbar */
@@ -164,13 +173,14 @@ body {
 
 .view-toolbar-top {
   display: flex;
-  align-items: center;
+  align-items: stretch;
   justify-content: space-between;
   gap: 8px;
 }
 
 .view-tabs {
   flex: 1;
+  min-width: 0;
   display: flex;
   gap: 4px;
   background: var(--muted-bg);
@@ -204,35 +214,179 @@ body {
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12);
 }
 
-.filter-select-wrap {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 2px 7px;
-  border-radius: 6px;
-  border: 1px solid var(--bdr);
-  background: var(--muted-bg);
-  transition: all 0.15s ease;
+.filter-control-group {
+  gap: 6px;
   flex-shrink: 0;
 }
 
-.filter-select-wrap.active {
-  border-color: var(--pri);
-  background: color-mix(in srgb, var(--pri) 14%, var(--muted-bg));
+.filter-dropdown {
+  position: relative;
+  width: 146px;
+  align-self: stretch;
+  display: flex;
+  flex-shrink: 0;
 }
 
-.status-filter-select {
-  border: none;
-  background: transparent;
+.filter-trigger {
+  width: 100%;
+  min-height: 31px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 7px 5px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--bdr);
+  background: var(--muted-bg);
   color: var(--fg);
+  font-family: inherit;
   font-size: 11.5px;
   font-weight: 500;
-  padding: 2px 2px;
+  text-align: left;
   cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
 }
 
-.status-filter-select:focus {
+.filter-trigger:hover {
+  border-color: color-mix(in srgb, var(--pri) 65%, var(--bdr));
+}
+
+.filter-trigger:focus-visible {
   outline: none;
+  border-color: var(--pri);
+}
+
+.filter-trigger.active {
+  border-color: var(--pri);
+  background: color-mix(in srgb, var(--pri) 12%, var(--muted-bg));
+}
+
+.filter-dropdown.open .filter-trigger {
+  border-color: var(--pri);
+}
+
+.filter-trigger-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.filter-count {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 10px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted-fg);
+  opacity: 0.72;
+  flex-shrink: 0;
+}
+
+.filter-count.zero {
+  opacity: 0.4;
+}
+
+.filter-chevron {
+  width: 10px;
+  height: 10px;
+  flex-shrink: 0;
+  color: var(--muted-fg);
+  transition: transform 0.15s ease, color 0.15s ease;
+}
+
+.filter-dropdown.open .filter-chevron {
+  transform: rotate(180deg);
+  color: var(--fg);
+}
+
+.filter-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  z-index: 50;
+  background: var(--card-bg);
+  border: 1px solid var(--bdr);
+  border-radius: 7px;
+  padding: 3px;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.36);
+  transform-origin: top center;
+  animation: filterMenuIn 0.11s ease-out;
+}
+
+:root[data-theme="light"] .filter-menu {
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.12);
+}
+
+@keyframes filterMenuIn {
+  from {
+    opacity: 0;
+    transform: translateY(-3px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.filter-menu-divider {
+  height: 1px;
+  margin: 2px 4px;
+  background: var(--bdr);
+  opacity: 0.75;
+}
+
+.filter-option {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  height: 28px;
+  padding: 0 4px 0 5px;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--fg);
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.1s ease;
+}
+
+.filter-option:hover,
+.filter-option:focus-visible {
+  background: var(--sec-bg);
+  outline: none;
+}
+
+.filter-option.selected {
+  background: color-mix(in srgb, var(--pri) 14%, transparent);
+  font-weight: 600;
+}
+
+.filter-option-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.filter-option-check {
+  width: 10px;
+  height: 10px;
+  flex-shrink: 0;
+  color: var(--pri);
+  opacity: 0;
+}
+
+.filter-option.selected .filter-option-check {
+  opacity: 1;
 }
 
 .sub-toolbar {
