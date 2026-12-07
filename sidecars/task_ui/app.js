@@ -37,6 +37,7 @@
     activeView: 'graph', // 'graph' | 'list'
     statusFilter: 'all', // 'all' | 'in_progress' | 'pending' | 'completed' | 'blocked' | 'cancelled'
     filterMenuOpen: false,
+    sortMenuOpen: false,
     graphRadius: 'all', // '1' | '2' | '3' | 'all'
     hideCancelledInGraph: false,
     zoom: 1,
@@ -603,8 +604,22 @@
     renderAll();
   }
 
+  const SORT_OPTIONS = [
+    { key: 'created', label: 'Created Time', hint: '' },
+    { key: 'updated', label: 'Updated Time', hint: '' },
+    { key: 'in_degree', label: 'In-Degree', hint: 'Parents waiting' },
+    { key: 'out_degree', label: 'Out-Degree', hint: 'Subtasks required' },
+    { key: 'total_degree', label: 'Total Degree', hint: 'In + Out' },
+    { key: 'status', label: 'Status', hint: '' },
+    { key: 'topological', label: 'Topological', hint: 'A > B > D' },
+    { key: 'title', label: 'Title', hint: 'A–Z' },
+  ];
+
   function setFilterMenuOpen(open) {
     const nextOpen = Boolean(open);
+    if (nextOpen && state.sortMenuOpen) {
+      setSortMenuOpen(false);
+    }
     state.filterMenuOpen = nextOpen;
     const wrap = $('status-filter-wrap');
     const trigger = $('btn-status-filter');
@@ -612,6 +627,51 @@
     if (wrap) wrap.classList.toggle('open', nextOpen);
     if (trigger) trigger.setAttribute('aria-expanded', String(nextOpen));
     if (menu) menu.classList.toggle('hidden', !nextOpen);
+  }
+
+  function setSortMenuOpen(open) {
+    const nextOpen = Boolean(open);
+    if (nextOpen && state.filterMenuOpen) {
+      setFilterMenuOpen(false);
+    }
+    state.sortMenuOpen = nextOpen;
+    const wrap = $('sort-by-wrap');
+    const trigger = $('btn-sort-by');
+    const menu = $('sort-by-menu');
+    if (wrap) wrap.classList.toggle('open', nextOpen);
+    if (trigger) trigger.setAttribute('aria-expanded', String(nextOpen));
+    if (menu) menu.classList.toggle('hidden', !nextOpen);
+  }
+
+  function renderSortDropdown() {
+    const activeOpt =
+      SORT_OPTIONS.find((o) => o.key === state.sortBy) || SORT_OPTIONS[0];
+    const sortText = $('sort-by-text');
+    if (sortText) {
+      sortText.textContent = activeOpt.label;
+    }
+    const sortTrigger = $('btn-sort-by');
+    if (sortTrigger) {
+      sortTrigger.title = activeOpt.hint
+        ? `Sort by: ${activeOpt.label} (${activeOpt.hint})`
+        : `Sort by: ${activeOpt.label}`;
+    }
+    const sortMenu = $('sort-by-menu');
+    if (sortMenu) {
+      const checkSvg = iconSvg('check', 11, 'dropdown-option-check');
+      const menuHtml = SORT_OPTIONS.map((opt) => {
+        const isSelected = opt.key === activeOpt.key;
+        const hintMarkup = opt.hint
+          ? `<span class="dropdown-option-hint">${esc(opt.hint)}</span>`
+          : '';
+        return `<button type="button" role="option" aria-selected="${isSelected}" class="dropdown-option${
+          isSelected ? ' selected' : ''
+        }" data-sort-value="${esc(opt.key)}"><span class="dropdown-option-label">${esc(
+          opt.label
+        )}</span>${hintMarkup}${checkSvg}</button>`;
+      }).join('');
+      setHtmlIfChanged(sortMenu, menuHtml);
+    }
   }
 
   function renderHeaderAndChips() {
@@ -693,7 +753,7 @@
 
     const filterMenu = $('status-filter-menu');
     if (filterMenu) {
-      const checkSvg = iconSvg('check', 11, 'filter-option-check');
+      const checkSvg = iconSvg('check', 11, 'dropdown-option-check');
       const menuHtml = filterOptions
         .map((opt, idx) => {
           const isSelected = opt.key === activeOpt.key;
@@ -703,17 +763,19 @@
           const countClass = opt.count === 0 ? 'filter-count zero' : 'filter-count';
           const divider =
             idx === 0
-              ? '<div class="filter-menu-divider" role="separator"></div>'
+              ? '<div class="dropdown-menu-divider" role="separator"></div>'
               : '';
-          return `<button type="button" role="option" aria-selected="${isSelected}" class="filter-option${
+          return `<button type="button" role="option" aria-selected="${isSelected}" class="dropdown-option${
             isSelected ? ' selected' : ''
-          }" data-filter-value="${esc(opt.key)}">${dotMarkup}<span class="filter-option-label">${esc(
+          }" data-filter-value="${esc(opt.key)}">${dotMarkup}<span class="dropdown-option-label">${esc(
             opt.label
           )}</span><span class="${countClass}">${opt.count}</span>${checkSvg}</button>${divider}`;
         })
         .join('');
       setHtmlIfChanged(filterMenu, menuHtml);
     }
+
+    renderSortDropdown();
   }
 
   // Compute Sugiyama-style top-to-bottom layered DAG positions per connected component
@@ -1587,13 +1649,38 @@
       return;
     }
 
+    const sortTrigger = e.target.closest('#btn-sort-by');
+    if (sortTrigger) {
+      e.stopPropagation();
+      setSortMenuOpen(!state.sortMenuOpen);
+      return;
+    }
+
+    const sortOption = e.target.closest('[data-sort-value]');
+    if (sortOption) {
+      e.stopPropagation();
+      state.sortBy = sortOption.dataset.sortValue || 'created';
+      setSortMenuOpen(false);
+      renderSortDropdown();
+      renderListView();
+      $('btn-sort-by')?.focus();
+      return;
+    }
+
     if (state.filterMenuOpen && !e.target.closest('#status-filter-wrap')) {
       setFilterMenuOpen(false);
       return;
     }
 
+    if (state.sortMenuOpen && !e.target.closest('#sort-by-wrap')) {
+      setSortMenuOpen(false);
+      return;
+    }
+
     const viewTab = e.target.closest('.view-tab');
     if (viewTab) {
+      setFilterMenuOpen(false);
+      setSortMenuOpen(false);
       state.activeView = viewTab.dataset.view || 'graph';
       renderAll();
       return;
@@ -1681,48 +1768,75 @@
     renderGraphView();
   });
 
-  $('status-filter-wrap')?.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && state.filterMenuOpen) {
-      e.preventDefault();
-      setFilterMenuOpen(false);
-      $('btn-status-filter')?.focus();
-      return;
-    }
-    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-      e.preventDefault();
-      if (!state.filterMenuOpen) {
-        setFilterMenuOpen(true);
+  function bindDropdownKeydown(wrapId, triggerId, menuId, isOpenFn, setOpenFn) {
+    $(wrapId)?.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && isOpenFn()) {
+        e.preventDefault();
+        setOpenFn(false);
+        $(triggerId)?.focus();
+        return;
       }
-      const options = [...document.querySelectorAll('#status-filter-menu .filter-option')];
-      if (options.length === 0) return;
-      const curIdx = options.indexOf(document.activeElement);
-      let nextIdx = 0;
-      if (curIdx === -1) {
-        const selIdx = options.findIndex((o) => o.classList.contains('selected'));
-        nextIdx = selIdx >= 0 ? selIdx : 0;
-      } else {
-        nextIdx =
-          (curIdx + (e.key === 'ArrowDown' ? 1 : -1) + options.length) %
-          options.length;
+      if (
+        e.key === 'ArrowDown' ||
+        e.key === 'ArrowUp' ||
+        (isOpenFn() && (e.key === 'Home' || e.key === 'End'))
+      ) {
+        e.preventDefault();
+        if (!isOpenFn()) {
+          setOpenFn(true);
+        }
+        const options = [...document.querySelectorAll(`#${menuId} .dropdown-option`)];
+        if (options.length === 0) return;
+        let nextIdx = 0;
+        if (e.key === 'Home') {
+          nextIdx = 0;
+        } else if (e.key === 'End') {
+          nextIdx = options.length - 1;
+        } else {
+          const curIdx = options.indexOf(document.activeElement);
+          if (curIdx === -1) {
+            const selIdx = options.findIndex((o) => o.classList.contains('selected'));
+            nextIdx = selIdx >= 0 ? selIdx : 0;
+          } else {
+            nextIdx =
+              (curIdx + (e.key === 'ArrowDown' ? 1 : -1) + options.length) %
+              options.length;
+          }
+        }
+        options[nextIdx]?.focus();
       }
-      options[nextIdx]?.focus();
-    }
-  });
+    });
+  }
+
+  bindDropdownKeydown(
+    'status-filter-wrap',
+    'btn-status-filter',
+    'status-filter-menu',
+    () => state.filterMenuOpen,
+    setFilterMenuOpen
+  );
+
+  bindDropdownKeydown(
+    'sort-by-wrap',
+    'btn-sort-by',
+    'sort-by-menu',
+    () => state.sortMenuOpen,
+    setSortMenuOpen
+  );
 
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && state.filterMenuOpen) {
+    if (e.key !== 'Escape') return;
+    if (state.filterMenuOpen) {
       setFilterMenuOpen(false);
       $('btn-status-filter')?.focus();
+    } else if (state.sortMenuOpen) {
+      setSortMenuOpen(false);
+      $('btn-sort-by')?.focus();
     }
   });
 
   $('list-search')?.addEventListener('input', (e) => {
     state.listSearch = e.target.value || '';
-    renderListView();
-  });
-
-  $('select-sort')?.addEventListener('change', (e) => {
-    state.sortBy = e.target.value || 'created';
     renderListView();
   });
 
@@ -1829,6 +1943,7 @@
   }
 
   window.TPIcons?.hydrateIcons(document);
+  renderSortDropdown();
   consumeUrlDeepLinkParams();
   refreshIfActive();
 

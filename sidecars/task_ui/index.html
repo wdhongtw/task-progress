@@ -35,24 +35,24 @@
           </div>
           <div class="control-group filter-control-group">
             <span id="status-filter-label" class="control-label">Filter:</span>
-            <div id="status-filter-wrap" class="filter-dropdown">
+            <div id="status-filter-wrap" class="custom-dropdown filter-dropdown">
               <button
                 id="btn-status-filter"
                 type="button"
-                class="filter-trigger"
+                class="dropdown-trigger filter-trigger"
                 aria-haspopup="listbox"
                 aria-expanded="false"
                 aria-labelledby="status-filter-label status-filter-text"
                 title="Filter tasks by status"
               >
                 <span id="status-filter-dot" class="chip-dot neutral" aria-hidden="true"></span>
-                <span id="status-filter-text" class="filter-trigger-label">All</span>
+                <span id="status-filter-text" class="dropdown-trigger-label">All</span>
                 <span id="status-filter-count" class="filter-count zero">0</span>
-                <span class="filter-chevron" data-icon="chevron-down" data-size="11" aria-hidden="true"></span>
+                <span class="dropdown-chevron" data-icon="chevron-down" data-size="11" aria-hidden="true"></span>
               </button>
               <div
                 id="status-filter-menu"
-                class="filter-menu hidden"
+                class="dropdown-menu filter-menu hidden"
                 role="listbox"
                 aria-labelledby="status-filter-label"
               ></div>
@@ -92,18 +92,28 @@
             placeholder="Search id, title, description, metadata…"
             autocomplete="off"
           >
-          <div class="control-group">
-            <label for="select-sort" class="control-label">Sort:</label>
-            <select id="select-sort" class="select-box">
-              <option value="created">Created Time</option>
-              <option value="updated">Updated Time</option>
-              <option value="in_degree">In-Degree (Parents waiting)</option>
-              <option value="out_degree">Out-Degree (Subtasks required)</option>
-              <option value="total_degree">Total Degree (In + Out)</option>
-              <option value="status">Status</option>
-              <option value="topological">Topological (A &gt; B &gt; D)</option>
-              <option value="title">Title (A–Z)</option>
-            </select>
+          <div class="control-group sort-control-group">
+            <span id="sort-by-label" class="control-label">Sort:</span>
+            <div id="sort-by-wrap" class="custom-dropdown sort-dropdown">
+              <button
+                id="btn-sort-by"
+                type="button"
+                class="dropdown-trigger sort-trigger"
+                aria-haspopup="listbox"
+                aria-expanded="false"
+                aria-labelledby="sort-by-label sort-by-text"
+                title="Sort tasks"
+              >
+                <span id="sort-by-text" class="dropdown-trigger-label">Created Time</span>
+                <span class="dropdown-chevron" data-icon="chevron-down" data-size="11" aria-hidden="true"></span>
+              </button>
+              <div
+                id="sort-by-menu"
+                class="dropdown-menu sort-menu hidden"
+                role="listbox"
+                aria-labelledby="sort-by-label"
+              ></div>
+            </div>
             <button id="btn-sort-order" type="button" class="ghost-btn xs icon-only" title="Sort: Ascending (click to toggle)" aria-label="Sort: Ascending (click to toggle)">
               <span data-icon="arrow-up" data-size="12"></span>
             </button>
