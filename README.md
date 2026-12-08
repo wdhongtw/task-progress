@@ -3,6 +3,8 @@
 Interactive UI plugin and MCP toolset (`task_*`) for tracking, visualizing, and
 exporting per-session task dependency graphs.
 
+![Task Progress Graph View preview](assets/graph-preview.svg)
+
 ## Features
 
 - **Per-Session State Persistence**:
