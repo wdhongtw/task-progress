@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import test from 'node:test';
 import { spawn } from 'node:child_process';
 import { mkdtempSync, rmSync, symlinkSync } from 'node:fs';
 import { request as httpRequest } from 'node:http';
@@ -18,11 +19,6 @@ import { createTaskUiServer } from '../sidecars/task_ui/main.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = resolve(__dirname, '..');
-
-const tests = [];
-function test(name, fn) {
-  tests.push({ name, fn });
-}
 
 function sendHttpRequest({
   port,
@@ -732,20 +728,3 @@ test('symlinked plugin root entrypoint starts cleanly and enforces HTTP security
     rmSync(workDir, { recursive: true, force: true });
   }
 });
-
-let failed = 0;
-for (const { name, fn } of tests) {
-  try {
-    await fn();
-    console.log(`PASS: ${name}`);
-  } catch (err) {
-    failed += 1;
-    console.error(`FAIL: ${name}`);
-    console.error(err);
-  }
-}
-
-if (failed > 0) {
-  process.exit(1);
-}
-console.log(`All ${tests.length} tests passed.`);

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import test from 'node:test';
 import {
   mkdirSync,
   mkdtempSync,
@@ -26,11 +27,6 @@ import {
   sortTasks,
 } from '../lib/task_dag.mjs';
 import { handleToolCall } from '../mcp/task_mcp.mjs';
-
-const tests = [];
-function test(name, fn) {
-  tests.push({ name, fn });
-}
 
 test('normalizeTaskIdList and normalizeTaskStatus handle aliases and deduplication', () => {
   assert.deepEqual(normalizeTaskIdList(['B', ' C ', 'B', '']), ['B', 'C']);
@@ -887,20 +883,3 @@ test('readSessionFoldState ignores legacy focusedTaskId/focusedStep fields clean
     rmSync(pluginDataDir, { recursive: true, force: true });
   }
 });
-
-let failed = 0;
-for (const { name, fn } of tests) {
-  try {
-    await fn();
-    console.log(`PASS: ${name}`);
-  } catch (err) {
-    failed += 1;
-    console.error(`FAIL: ${name}`);
-    console.error(err);
-  }
-}
-
-if (failed > 0) {
-  process.exit(1);
-}
-console.log(`All ${tests.length} tests passed.`);
